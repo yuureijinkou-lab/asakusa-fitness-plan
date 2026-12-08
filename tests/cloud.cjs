@@ -82,8 +82,10 @@ async function device(id = A, configuration = {}) {
     if (url.pathname.endsWith('/user')) {
       if(request.method()==='PUT'){
         assert.equal(uid,id,'email change must use the signed-in owner token');
-        assert.equal(request.postDataJSON().email,'new-owner@example.test');
-        assert.equal(url.searchParams.get('redirect_to'),origin+'/#sync');
+        const payload=request.postDataJSON();
+        assert.equal(payload.current_password,'Synthetic-Old!');
+        assert.equal(payload.password,'Synthetic-New!');
+        assert.equal(payload.email,undefined);
       }
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(session(uid || id || A).user) });
     }
@@ -191,15 +193,17 @@ async function expose(locator) { await locator.evaluate(element => { let parent 
 
   const changer=await device(A,{emailLoginPaused:true});await synced(changer.p,4);
   const unchanged=JSON.stringify({records,states});
-  await accountOptions(changer.p);await changer.p.locator('#emailChangePanel > summary').click();
-  await changer.p.locator('#newAccountEmail').fill('new-owner@example.test');
+  await accountOptions(changer.p);await changer.p.locator('#passwordChangePanel > summary').click();
+  await changer.p.locator('#changeCurrentPassword').fill('Synthetic-Old!');
+  await changer.p.locator('#changeNewPassword').fill('Synthetic-New!');
+  await changer.p.locator('#changeConfirmPassword').fill('Synthetic-New!');
   const changeRequest=changer.p.waitForRequest(r=>r.url().includes('/auth/v1/user')&&r.method()==='PUT');
-  await changer.p.locator('#requestEmailChange').click();await changeRequest;
-  await changer.p.waitForFunction(()=>document.querySelector('#emailChangeStatus').textContent.includes('验证'));
+  await changer.p.getByRole('button',{name:'保存新密码'}).click();await changeRequest;
+  await changer.p.waitForFunction(()=>document.querySelector('#passwordChangeStatus').textContent.includes('密码已更新'));
   assert.equal(await changer.p.locator('#accountName').textContent(),'fitness@example.test');
-  assert.equal(JSON.stringify({records,states}),unchanged,'email request does not recreate or move any training record');
-  await changer.p.screenshot({path:path.join(__dirname,'../test-results/email-change-'+engine+'.png')});
-  await changer.close();console.log('PASS real SDK email-change request keeps owner token, requests verification and preserves records');
+  assert.equal(JSON.stringify({records,states}),unchanged,'password update does not recreate or move any training record');
+  await changer.p.screenshot({path:path.join(__dirname,'../test-results/password-change-'+engine+'.png')});
+  await changer.close();console.log('PASS real SDK password-change request uses the current password, retains owner and preserves records');
 
   const passwordDevice=await device(null,{emailLoginPaused:true,passwordLoginEnabled:true,passwordDelay:300});
   await passwordDevice.p.locator('#mon-row input.load').fill('31.25');await passwordDevice.p.locator('#mon-row input.load').blur();
