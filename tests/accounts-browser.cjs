@@ -192,7 +192,7 @@ async function scenario(name, fn) { if(process.argv[3]&&!name.includes(process.a
     assert.equal(auth.anonymous, 0); assert.equal(auth.createUser, 0); assert.equal(auth.email.length, 1);
     assert.equal(auth.email[0].email, email(A)); assert.equal(db.calls.length, 0); await d.close();
   });
-  await scenario('first account starts blank and login/logout/auth reloads never mix account data', async () => {
+  await scenario('one personal account keeps its records, rejects a different account, and preserves local records on logout', async () => {
     const db = database(), d = await device(db); await guest(d.page);
     await d.page.locator('#mon-row input.load').fill('17.5'); await inputSetting(d.page, 'row.fore_aft', '10');
     await completed(d.page, '2020-01-06', 'a'); await d.page.locator('#mon-row .done').check();
@@ -203,10 +203,12 @@ async function scenario(name, fn) { if(process.argv[3]&&!name.includes(process.a
     assert.doesNotMatch(await d.page.locator('#cycleLog').textContent(), /2020-01-06/);
     assert.equal(db.weights.length, 0, 'guest history must not auto-upload');
     await d.page.locator('#mon-row input.load').fill('25'); await inputSetting(d.page, 'row.fore_aft', '8'); await sync(d.page);
-    await login(d.page, B);
-    assert.equal(await d.page.locator('#mon-row input.load').inputValue(), '');
-    assert.equal(await d.page.locator('[data-setting="row.fore_aft"]').first().inputValue(), '');
-    assert.equal(await d.page.locator('#historyRows tr').count(), 0);
+    await d.page.evaluate(next=>window.__fitnessAccountsAuth.emit(next),session(B));
+    await d.page.waitForFunction(()=>document.querySelector('#syncStatus').textContent.includes('原来的同步账号'));
+    assert.equal(await d.page.locator('#syncNow').isDisabled(),true);
+    assert.equal(await d.page.locator('#mon-row input.load').inputValue(), '17.5', 'blocked account leaves existing local records available');
+    assert.equal(await d.page.locator('[data-setting="row.fore_aft"]').first().inputValue(), '10');
+    assert.equal(await d.page.locator('#historyRows tr').count(), 1);
     await login(d.page, A, false);
     assert.equal(await d.page.locator('#mon-row input.load').inputValue(), '25');
     assert.equal(await d.page.locator('[data-setting="row.fore_aft"]').first().inputValue(), '8');

@@ -121,6 +121,7 @@ async function expose(locator) { await locator.evaluate(element => { let parent 
   const requestEvent = guest.p.waitForRequest(request => request.url().includes('/auth/v1/otp'));
   await guest.p.locator('#syncSend').click(); const loginRequest = await requestEvent;
   assert.equal(loginRequest.postDataJSON().email, 'fitness@example.test');
+  assert.equal(loginRequest.postDataJSON().create_user,false,'Existing-account login cannot create another account');
   assert.equal(new URL(loginRequest.url()).searchParams.get('redirect_to'), origin + '/');
   await guest.p.waitForFunction(() => document.querySelector('#syncStatus').textContent.includes('登录链接已发送'));
   assert.equal(requests.filter(request => request.path.startsWith('/rest/v1/')).length, 0);
@@ -162,15 +163,16 @@ async function expose(locator) { await locator.evaluate(element => { let parent 
   console.log('PASS imported date-only history syncs automatically and retains unknown time on another device');
 
   const originalA = copy(privateWeights());
-  await a.p.evaluate(({ key, next }) => localStorage.setItem(key, JSON.stringify(next)), { key: AUTH_KEY, next: session(B) }); await a.p.reload(); await synced(a.p, 0);
-  assert.equal(await a.p.locator('#historyRows tr').count(), 0);
-  for (const input of await a.p.locator('input.load').all()) assert.equal(await input.inputValue(), '');
-  await a.p.locator('#mon-chest input.load').fill('22.5'); await sync(a.p, 1);
-  assert.equal(privateWeights(B).length, 1); assert.deepEqual(privateWeights(A), originalA);
-  await a.p.evaluate(({ key, next }) => localStorage.setItem(key, JSON.stringify(next)), { key: AUTH_KEY, next: session(A) }); await a.p.reload(); await synced(a.p, 4);
-  assert.equal(await a.p.locator('#historyRows tr').count(), 4); assert.equal(await a.p.locator('#mon-chest input.load').inputValue(), '15');
-  assert.ok(requests.some(request => request.uid === B && request.path.startsWith('/rest/v1/')));
-  console.log('PASS switching accounts starts with private blank data, safely uploads only its own weights, and preserves the original account');
+  const callsBeforeOther = requests.filter(request=>request.uid===B && request.path.startsWith('/rest/v1/')).length;
+  await a.p.evaluate(({ key, next }) => localStorage.setItem(key, JSON.stringify(next)), { key: AUTH_KEY, next: session(B) }); await a.p.reload();
+  await a.p.waitForFunction(()=>document.querySelector('#syncStatus').textContent.includes('原来的同步账号'));
+  assert.equal(await a.p.locator('#syncNow').isDisabled(),true);
+  assert.equal(requests.filter(request=>request.uid===B && request.path.startsWith('/rest/v1/')).length,callsBeforeOther,'Another account must never start its own sync');
+  assert.equal(privateWeights(B).length,0);assert.deepEqual(privateWeights(A),originalA);
+  assert.equal(await a.p.evaluate(id=>Object.keys(localStorage).some(key=>key.startsWith('gym-account.v2|user:'+id+'|')),B),false,'No new profile for another account');
+  await a.p.evaluate(({ key, next }) => localStorage.setItem(key, JSON.stringify(next)), { key: AUTH_KEY, next: session(A) }); await a.p.reload(); await synced(a.p,4);
+  assert.equal(await a.p.locator('#historyRows tr').count(),4);
+  console.log('PASS original account resumes cross-device sync; different account is blocked without creating a profile or uploading');
 
   const mailBefore = requests.filter(request => request.path === '/auth/v1/otp').length;
   const paused = await device(null, { emailLoginPaused: true });
@@ -217,12 +219,12 @@ async function expose(locator) { await locator.evaluate(element => { let parent 
   const passwordBefore=requests.filter(r=>r.path==='/auth/v1/token').length;
   await passwordDevice.p.locator('#passwordSubmit').click();
   await passwordDevice.p.locator('#passwordLogin').dispatchEvent('submit');
-  await synced(passwordDevice.p,1);
+  await synced(passwordDevice.p,0);
   assert.equal(requests.filter(r=>r.path==='/auth/v1/token').length,passwordBefore+1);
   assert.equal(await passwordDevice.p.locator('#accountName').textContent(),'friend@example.test');
-  assert.equal(await passwordDevice.p.locator('#mon-chest input.load').inputValue(),'22.5');
+  assert.equal(await passwordDevice.p.locator('#mon-chest input.load').inputValue(),'');
   assert.equal(await passwordDevice.p.locator('#mon-row input.load').inputValue(),'');
-  assert.equal(await passwordDevice.p.locator('#historyRows tr').count(),1);
+  assert.equal(await passwordDevice.p.locator('#historyRows tr').count(),0);
   assert.deepEqual(privateWeights(A),originalA);
   assert.equal(requests.filter(r=>r.path==='/auth/v1/otp').length,mailBefore);
   assert.equal(await passwordDevice.p.evaluate(()=>Object.values(localStorage).some(v=>v.includes('Synthetic-Password-Only!'))),false);
