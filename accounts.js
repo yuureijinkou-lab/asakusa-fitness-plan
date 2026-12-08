@@ -1,6 +1,76 @@
 (function (root) {
   'use strict';
   function text(id, value) { var el=document.getElementById(id); if(el)el.textContent=value; }
+  function addPasswordChange(client, userId, anchor, isCurrent) {
+    var panel = document.createElement('details');
+    panel.className = 'email-change';
+    panel.id = 'passwordChangePanel';
+    panel.innerHTML = '<summary>修改密码</summary>' +
+      '<form id="passwordChangeForm">' +
+      '<label for="changeCurrentPassword">当前密码</label>' +
+      '<input id="changeCurrentPassword" type="password" autocomplete="current-password" required>' +
+      '<label for="changeNewPassword">新密码（至少 8 个字符）</label>' +
+      '<input id="changeNewPassword" type="password" autocomplete="new-password" minlength="8" required>' +
+      '<label for="changeConfirmPassword">确认新密码</label>' +
+      '<input id="changeConfirmPassword" type="password" autocomplete="new-password" minlength="8" required>' +
+      '<button type="submit">保存新密码</button></form>' +
+      '<p class="small" id="passwordChangeStatus" role="status" aria-live="polite"></p>';
+    anchor.after(panel);
+
+    var form = panel.querySelector('form');
+    var current = form.querySelector('#changeCurrentPassword');
+    var next = form.querySelector('#changeNewPassword');
+    var confirmation = form.querySelector('#changeConfirmPassword');
+    var submit = form.querySelector('button');
+    var pending = false;
+    function say(message) { text('passwordChangeStatus', message); }
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (pending || !isCurrent() || !form.reportValidity()) return;
+      if (next.value !== confirmation.value) { say('两次新密码不一致。'); return; }
+      if (next.value === current.value) { say('请输入与当前密码不同的新密码。'); return; }
+
+      pending = true;
+      submit.disabled = true;
+      var currentPassword = current.value;
+      var newPassword = next.value;
+      form.reset();
+      [current, next, confirmation].forEach(function (input) { input.disabled = true; });
+      say('正在保存新密码…');
+      try {
+        var verified = await client.auth.getUser();
+        if (!isCurrent()) return;
+        if (verified.error || verified.data.user?.id !== userId) {
+          say('登录状态失效。请重新登录后再试。');
+          return;
+        }
+        var result = await client.auth.updateUser({current_password: currentPassword, password: newPassword});
+        if (!isCurrent()) return;
+        if (result.error || result.data.user?.id !== userId) {
+          var code = result.error?.code;
+          if (code === 'reauthentication_needed' || code === 'session_not_found') {
+            say('请用当前密码重新登录，然后再修改密码。');
+          } else if (code === 'weak_password') {
+            say('新密码强度不足，请换一个更长、更难猜的密码。');
+          } else if (code === 'invalid_credentials') {
+            say('当前密码不正确，请确认后再试。');
+          } else {
+            say('未能确认密码已更新。请检查当前密码和网络后再试。');
+          }
+          return;
+        }
+        say('密码已更新。其他设备下次登录时请使用新密码。');
+      } catch (error) {
+        if (isCurrent()) say('未能确认密码已更新，请检查网络后再试。');
+      } finally {
+        pending = false;
+        if (isCurrent()) {
+          submit.disabled = false;
+          [current, next, confirmation].forEach(function (input) { input.disabled = false; });
+        }
+      }
+    });
+  }
   async function open(options) {
     var client=null,user=null,controller=null,history=null,refresh=null,changing=false,ready=false,mergingGuest=false,initializing=true,observed=false,observedUser=null;
     var form=document.getElementById('syncLogin'),email=document.getElementById('syncEmail');
@@ -29,8 +99,8 @@
           if(!initializing){
             if((next&&next.id||null)!==(user&&user.id||null))freeze();
             else if(next&&user){
-              var changedEmail=next.email!==user.email;user=next;identityText();
-              if(changedEmail)text('emailChangeStatus','登录邮箱已更新。仍是原账号，训练记录继续保留。');
+              user=next;identityText();
+
             }
           }
         });
@@ -66,12 +136,12 @@
     function identityText(){
       text('accountName',user?(user.email||'我的账号'):'无需注册，直接开始训练');
       text('syncAccount',user?'当前账号：'+(user.email||'已登录'):'游客记录不会自动上传；登录后可自行选择导入。');
-      text('emailChangeCurrent',user?user.email||'当前账号':'');
+
     }
     identityText();
     if(form)form.hidden=!!user||emailPaused;
     if(passwordForm)passwordForm.hidden=!!user||!passwordEnabled;
-    text('accountOptionsLabel',user?'账号设置 / 更换邮箱 / 同步':passwordEnabled?'邮箱＋密码登录 / 账号同步':emailPaused?'账号与同步 · 邮箱登录暂缓':'邮箱登录 / 账号同步');
+    text('accountOptionsLabel',user?'账号设置 / 同步':passwordEnabled?'邮箱＋密码登录 / 账号同步':emailPaused?'账号与同步 · 邮箱登录暂缓':'邮箱登录 / 账号同步');
     text('emailPausedNote',passwordEnabled?'使用已创建的邮箱和密码登录，无需接收邮件。游客记录仅在你选择导入后合并。':emailPaused?'邮箱登录暂缓配置。你可以直接训练，记录会自动保存在当前浏览器。':'登录后可在手机和电脑之间同步；游客记录需要手动选择导入。');
     if(passwordForm&&passwordEnabled&&!user){
       passwordEmail.disabled=false;passwordValue.disabled=false;passwordSubmit.disabled=false;
@@ -96,33 +166,12 @@
     }
     if(logout)logout.hidden=!user&&!blockedAccount;
     if(manual)manual.disabled=!user;
-    var changePanel=document.getElementById('emailChangePanel'),changeForm=document.getElementById('emailChangeForm');
-    var newEmail=document.getElementById('newAccountEmail'),changeSend=document.getElementById('requestEmailChange'),requestingEmail=false;
-    if(changePanel)changePanel.hidden=!user||!client;
-    if(user&&client&&changeForm){
-      newEmail.disabled=false;changeSend.disabled=false;
-      changeForm.addEventListener('submit',async function(event){
-        event.preventDefault();
-        if(changing||requestingEmail||!changeForm.reportValidity())return;
-        var desired=newEmail.value.trim(),ownerId=user.id;
-        if(desired.toLowerCase()===(user.email||'').toLowerCase()){text('emailChangeStatus','这已经是当前登录邮箱，请填写新的邮箱。');return;}
-        requestingEmail=true;changeSend.disabled=true;newEmail.disabled=true;
-        text('emailChangeStatus','正在向当前账号提交更换请求…');
-        try{
-          if(history)history.flush();
-          var verified=await client.auth.getUser();
-          if(changing)return;
-          if(verified.error||!verified.data||!verified.data.user||verified.data.user.id!==ownerId)throw Error('Session unavailable');
-          var response=await client.auth.updateUser({email:desired},{emailRedirectTo:root.location.origin+root.location.pathname+'#sync'});
-          if(changing)return;
-          if(response.error)throw response.error;
-          if(!response.data||!response.data.user||response.data.user.id!==ownerId)throw Error('Account mismatch');
-          text('emailChangeStatus',response.data.user.email===desired?'登录邮箱已更新。仍是原账号，训练记录继续保留。':'更换请求已提交，请检查旧邮箱和新邮箱，按收到的邮件完成验证。验证完成前不要退出原账号。');
-        }catch(error){
-          if(!changing)text('emailChangeStatus','邮箱更换未完成。请先不要退出原账号；可能是登录过期、邮箱已使用或发信服务暂不可用，原记录仍保留。');
-        }finally{
-          requestingEmail=false;if(!changing){newEmail.disabled=false;changeSend.disabled=false;}
-        }
+    var emailChangePanel = document.getElementById('emailChangePanel');
+    if (emailChangePanel) emailChangePanel.remove();
+    if (user && client) {
+      var passwordOwnerId = user.id;
+      addPasswordChange(client, passwordOwnerId, document.getElementById('syncStatus'), function () {
+        return !changing && user?.id === passwordOwnerId;
       });
     }
     var guest=document.getElementById('guestContinue');
