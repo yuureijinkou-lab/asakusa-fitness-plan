@@ -6,13 +6,26 @@
     var form=document.getElementById('syncLogin'),email=document.getElementById('syncEmail');
     var logout=document.getElementById('syncLogout'),manual=document.getElementById('syncNow');
     var importButton=document.getElementById('importGuest'),importPanel=document.getElementById('guestImportPanel');
-    var config=root.GYM_CLOUD;
+    var config=root.GYM_CLOUD,personalOwner=null,blockedAccount=false;
+    var personalOwnerKey='gym-personal.sync-owner.v1';
+    try{personalOwner=root.localStorage.getItem(personalOwnerKey);}catch(error){}
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(personalOwner||''))personalOwner=null;
+    function personalUser(next){
+      if(!next){blockedAccount=false;return null;}
+      if(personalOwner&&next.id!==personalOwner){blockedAccount=true;return null;}
+      blockedAccount=false;
+      if(!personalOwner){personalOwner=next.id;try{root.localStorage.setItem(personalOwnerKey,personalOwner);}catch(error){}}
+      return next;
+    }
+    // Keep the existing personal account and its cloud sync; no profile switching.
+    if(form&&form.querySelector('label'))form.querySelector('label').textContent='同步账号邮箱';
+    if(logout)logout.textContent='退出登录';
     function status(message){text('syncStatus',message);}
     if(form && root.supabase && config && config.url && config.key){
       try {
         client=root.supabase.createClient(config.url,config.key);
         client.auth.onAuthStateChange(function(event,session){
-          var next=session&&session.user||null;observed=true;observedUser=next;
+          var next=personalUser(session&&session.user||null);observed=true;observedUser=next;
           if(!initializing){
             if((next&&next.id||null)!==(user&&user.id||null))freeze();
             else if(next&&user){
@@ -23,7 +36,7 @@
         });
         var result=await client.auth.getSession();
         if(result.error)throw result.error;
-        user=result.data.session&&result.data.session.user||null;
+        user=personalUser(result.data.session&&result.data.session.user||null);
       } catch(error){status('暂时无法连接账号服务，可以先使用游客模式。');}
     }
     if(observed)user=observedUser;initializing=false;
@@ -46,10 +59,10 @@
       if(history)history.flush();if(controller)controller.stop();
       document.documentElement.classList.add('account-switching');
       document.querySelectorAll('input,button,select').forEach(function(el){el.disabled=true;});
-      text('accountMode','正在切换账号…');
+      text('accountMode','正在更新登录状态…');
       root.location.reload();
     }
-    text('accountMode',user?'已登录 · 独立账号':'游客模式 · 仅保存在这台设备');
+    text('accountMode',user?'已登录 · 我的同步账号':'游客模式 · 仅保存在这台设备');
     function identityText(){
       text('accountName',user?(user.email||'我的账号'):'无需注册，直接开始训练');
       text('syncAccount',user?'当前账号：'+(user.email||'已登录'):'游客记录不会自动上传；登录后可自行选择导入。');
@@ -81,7 +94,7 @@
         }
       });
     }
-    if(logout)logout.hidden=!user;
+    if(logout)logout.hidden=!user&&!blockedAccount;
     if(manual)manual.disabled=!user;
     var changePanel=document.getElementById('emailChangePanel'),changeForm=document.getElementById('emailChangeForm');
     var newEmail=document.getElementById('newAccountEmail'),changeSend=document.getElementById('requestEmailChange'),requestingEmail=false;
@@ -120,9 +133,9 @@
         event.preventDefault();if(!form.reportValidity())return;
         var send=document.getElementById('syncSend');send.disabled=true;status('正在发送登录邮件…');
         try {
-          var response=await client.auth.signInWithOtp({email:email.value.trim(),options:{shouldCreateUser:true,emailRedirectTo:root.location.origin+root.location.pathname}});
+          var response=await client.auth.signInWithOtp({email:email.value.trim(),options:{shouldCreateUser:false,emailRedirectTo:root.location.origin+root.location.pathname}});
           if(response.error)throw response.error;
-          status('登录链接已发送，请在邮箱中打开。首次登录会建立独立账号；游客记录需要手动导入。');
+          status('登录链接已发送，请在邮箱中打开。手机和电脑都使用原来的同一个同步账号；本机记录需要手动选择导入。');
         } catch(error){status('登录邮件暂时无法发送。请稍后重试；若是新邮箱，需要先完成网站的发信服务配置。游客记录已保留。');}
         send.disabled=false;
       });
@@ -157,7 +170,7 @@
       history=api.history;refresh=api.refresh;controller=makeSync();
       if(manual)manual.addEventListener('click',function(){if(controller)controller.sync();});
       if(controller)controller.sync();
-      else status(user?'账号同步组件暂未加载；当前账号的记录先保存在本机。':'正在使用游客模式，重量、日历、打卡和设置仅保存在当前浏览器。');
+      else status(blockedAccount?'请使用原来的同步账号。此浏览器不支持切换到其他账号；原来的记录已保留，其他账号不会开始同步。':user?'账号同步组件暂未加载；当前账号的记录先保存在本机。':'正在使用游客模式，重量、日历、打卡和设置仅保存在当前浏览器。');
       importing();
     }};
   }
