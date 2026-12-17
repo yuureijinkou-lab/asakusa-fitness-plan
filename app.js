@@ -483,17 +483,18 @@
   var timerLabel = document.getElementById('timerLabel');
   var timerBox = timerLabel.closest('.timer-box');
   var timerFocusButton = document.getElementById('timerFocus');
+  var timerFocusShortcut = document.getElementById('timerFocusShortcut');
   var timerFocusClose = document.getElementById('timerFocusClose');
   var focusSnapshot = null;
   function focusElement(element) {
     if (!element || !element.focus) return;
     try { element.focus({ preventScroll: true }); } catch (error) { element.focus(); }
   }
-  function enterTimerFocus() {
+  function enterTimerFocus(trigger) {
     if (focusSnapshot || !timerFocusClose) return;
     var theme = document.querySelector('meta[name="theme-color"]');
     focusSnapshot = {
-      x: window.scrollX, y: window.scrollY, active: timerFocusButton,
+      x: window.scrollX, y: window.scrollY, active: trigger,
       top: document.body.style.top, left: document.body.style.left,
       role: timerBox.getAttribute('role'), modal: timerBox.getAttribute('aria-modal'), label: timerBox.getAttribute('aria-label'),
       theme: theme, color: theme ? theme.getAttribute('content') : null, siblings: []
@@ -537,7 +538,16 @@
   if (timerFocusButton && timerFocusClose) {
     timerFocusButton.disabled = false;timerFocusClose.disabled = false;
     timerFocusButton.setAttribute('aria-haspopup', 'dialog');timerFocusButton.setAttribute('aria-expanded', 'false');
-    timerFocusButton.addEventListener('click', enterTimerFocus);
+    timerFocusButton.addEventListener('click', function () { enterTimerFocus(timerFocusButton); });
+    if (timerFocusShortcut) {
+      timerFocusShortcut.setAttribute('aria-haspopup', 'dialog');
+      timerFocusShortcut.setAttribute('aria-label', '打开满屏爬坡计时');
+      timerFocusShortcut.addEventListener('click', function (event) {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        enterTimerFocus(timerFocusShortcut);
+      });
+    }
     timerFocusClose.addEventListener('click', leaveTimerFocus);
     document.addEventListener('keydown', function (event) {
       if (!focusSnapshot) return;

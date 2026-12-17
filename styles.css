@@ -203,3 +203,31 @@ body.timer-focus-active{position:fixed;width:100%;height:100%;overflow:hidden;ov
   font-size: 16px;
 }
 #passwordChangeForm button { min-height: 48px; justify-self: start; }
+
+.page-shortcuts {
+  position: fixed;
+  z-index: 30;
+  inset-inline-end: max(10px, env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 6px;
+}
+.page-shortcuts a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 3px 12px #25503718;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.page-shortcuts a:last-child { background: var(--green); border-color: var(--green); color: white; }
+.page-shortcuts a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.timer-focus-active .page-shortcuts { display: none; }
