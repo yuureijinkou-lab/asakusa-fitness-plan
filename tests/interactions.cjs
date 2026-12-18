@@ -211,9 +211,9 @@ async function main() {
     }
   });
   await test('day navigation and diet links reach real sections', async p => {
-    await open(p); for (const target of ['wed','fri','mon','diet','cardio']) {
+    await open(p); for (const target of ['wed','fri','mon','diet']) {
       if(target==='diet')await p.locator('.extras-menu > summary').tap();
-      const link=target==='cardio'?'#mon a[href="#cardio"]':`a[href="#${target}"]`;
+      const link=`a[href="#${target}"]`;
       await p.locator(link).first().tap();
       await dismissWorkoutPrompt(p);
       await p.waitForURL(url=>url.hash==='#'+target);

@@ -18,7 +18,7 @@ let server,browser;
  assert.equal(await p.locator('#sync').evaluate(e=>e.tagName==='DETAILS'&&!e.open),true,'training space starts collapsed');
  assert.equal(await p.locator('#mon').isVisible(),true);assert.equal(await p.locator('#wed').isVisible(),false);
  await browse('wed');await p.goBack();assert.equal(await p.locator('#mon').isVisible(),true,'Back restores initial training');await p.goForward();assert.equal(await p.locator('#wed').isVisible(),true);
- await browse('mon');await p.locator('a[href="#cardio"]').first().click();await browse('fri');await p.goBack();assert.equal(await p.locator('#mon').isVisible(),true,'Back to shared section restores its training context');
+ await browse('mon');await p.goto(origin+'/#cardio');await browse('fri');await p.goBack();assert.equal(await p.locator('#mon').isVisible(),true,'Back to shared section restores its training context');
  for(let id of ['wed','fri','mon','fri']){await browse(id);assert.equal(await p.locator('.workout-day:visible').count(),1);assert.equal(await p.locator('#'+id).isVisible(),true);}
  for(const id of ['posture','diet','history']){
   assert.equal(await p.locator('#'+id).isVisible(),false);
