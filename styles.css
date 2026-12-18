@@ -228,6 +228,6 @@ body.timer-focus-active{position:fixed;width:100%;height:100%;overflow:hidden;ov
   font-weight: 800;
   text-decoration: none;
 }
-.page-shortcuts a:last-child { background: var(--green); border-color: var(--green); color: white; }
+.page-shortcuts a:first-child { background: var(--green); border-color: var(--green); color: white; }
 .page-shortcuts a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .timer-focus-active .page-shortcuts { display: none; }
