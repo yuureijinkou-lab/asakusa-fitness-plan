@@ -231,3 +231,28 @@ body.timer-focus-active{position:fixed;width:100%;height:100%;overflow:hidden;ov
 .page-shortcuts a:first-child { background: var(--green); border-color: var(--green); color: white; }
 .page-shortcuts a:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .timer-focus-active .page-shortcuts { display: none; }
+
+/* Daily set tracking */
+.gym-progress,.timer-view-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:12px 0;font-size:14px}
+.gym-progress select,.gym-tone{width:auto;font:inherit;font-size:16px;padding:6px;border:1px solid var(--border);background:white;color:var(--green);border-radius:10px;min-height:44px}
+.gym-progress progress{flex:1 0 100%;height:8px;accent-color:var(--green)}
+.gym-progress progress::-webkit-progress-bar{background:#dcece2;border-radius:10px}
+.gym-progress progress::-webkit-progress-value{background:var(--green);border-radius:10px}
+.gym-sets{margin-top:10px;border-top:1px solid var(--border)}
+.gym-sets summary,#gymTrend summary{cursor:pointer;font-size:15px;color:var(--green);font-weight:750;line-height:44px}
+.gym-grid{display:grid;grid-template-columns:42px 1fr 1fr 1fr;align-items:center;gap:5px;text-align:center;margin:5px 0;font-size:14px}
+.gym-grid:nth-child(2){font-size:12px;color:#52675d}
+.gym-grid input{width:100%;min-width:0;min-height:44px;border-radius:10px;border:1px solid #c4dacc;background:white;text-align:center;color:var(--ink);font-size:16px;padding:3px}
+.gym-grid input[type=checkbox]{width:24px;height:24px;min-height:0;margin:auto;accent-color:var(--green)}
+.gym-grid:has(:checked){color:var(--green);background:#ebf6ed;border-radius:10px}
+.gym-rest:not([hidden]){position:fixed;z-index:45;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(430px,96vw);display:flex;align-items:center;gap:5px;padding:12px;color:white;background:#203c32;box-shadow:0 6px 28px #122e2440;border-radius:18px}
+.gym-rest div{flex:1;font-size:12px}
+.gym-rest strong{display:block;font-size:28px;font-variant-numeric:tabular-nums}
+.gym-rest button{border:none;border-radius:10px;background:#ffffff21;color:white;min-height:44px;font-size:14px;padding:6px}
+.gym-rest button:last-child{background:#daf5df;color:#203c32}
+body:has(.gym-rest:not([hidden])) .page-shortcuts,.account-switching .gym-sets,.account-switching .gym-progress,.account-switching .gym-rest{display:none!important}
+#gymTrend{margin:14px 0;padding:14px;border-radius:16px;background:#eff7f1;font-size:14px}
+.gym-stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;color:#496155;font-size:13px}
+.gym-stats strong{display:block;color:#203c32;font-size:24px}
+#gymTrend svg{width:100%;max-width:560px;display:block;margin:auto;font-size:11px;fill:#456151}
+.timer-box .gym-tone{background:transparent;color:#fff;border-color:#ffffff55;padding:8px 12px}

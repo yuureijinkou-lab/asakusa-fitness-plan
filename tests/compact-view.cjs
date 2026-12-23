@@ -30,7 +30,7 @@ let server,browser;
   assert.equal(await p.locator('#'+id).isVisible(),false);
   assert.equal(await p.locator('#warmup').evaluate(e=>e.getBoundingClientRect().top)<await p.locator('#fri').evaluate(e=>e.getBoundingClientRect().top),true);
  }
- await p.goto(origin);assert.equal(await p.locator('#fri').isVisible(),true,'last viewed training survives reopen');
+ await p.goto(origin);await p.locator('#mon .gym-progress').waitFor();assert.equal(await p.locator('#mon').isVisible(),true,'fresh visit follows calendar instead of last viewed training');
  await p.goto(origin+'/#wed-glute');assert.equal(await p.locator('#wed').isVisible(),true,'direct machine link selects its training');
  assert.equal(await p.locator('.machine-guide').count(),15);assert.equal(await p.locator('#wed-glute .machine-guide').evaluate(e=>e.open),false);
  await p.locator('#wed-glute .machine-guide > summary').click();assert.equal(await p.locator('#wed-glute .machine-guide ol').isVisible(),true);assert.equal(await p.locator('#wed-glute .machine-guide .caution').isVisible(),true);

@@ -14,6 +14,12 @@
     });
     try{localStorage.setItem(key,id);}catch(error){}
   }
+  let follow = !location.hash;
+  function stopFollowing(){follow=false;}
+  ['pointerdown','keydown','hashchange','popstate'].forEach(type=>window.addEventListener(type,stopFollowing,{once:true,capture:true}));
+  document.addEventListener('gym-plan',e=>{
+    if(follow&&!location.hash){show(e.detail);rememberEntry();}
+  });
   var extras = ['posture', 'diet', 'history'];
   var menu = document.querySelector('.extras-menu');
   function reveal(hash){
@@ -83,7 +89,8 @@
     } catch(error) { entries=[]; locked=true; }
     function render() {
       rows.replaceChildren();
-      var shown = entries.filter(function(e){return !filter.value || e.exercise===filter.value;}).slice().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);});
+      var shown = entries.slice().reverse().filter(function(e){return !filter.value || e.exercise===filter.value;}).slice().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);});
+      drawProgress(filter.value,shown);
       // Render the recent 100 entries; exports always include the complete history.
       shown.slice(0,100).forEach(function(entry){
         var row = document.createElement('tr');
@@ -94,7 +101,7 @@
       message.textContent=locked ? '历史数据暂时无法读取，已保留原数据。请先导出备份；导入有效备份可恢复记录功能。' : '共 '+entries.length+' 条记录'+(shown.length>100?'；当前显示最近 100 条，完整历史可导出。':'。');
       for(var i=0;i<loads.length;i++) {
         var field=loads[i], key=field.getAttribute('data-key');
-        var latest=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
+        var latest=entries.filter(function(e){return e.exercise===key;}).reverse().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
         var hint=field.closest('.finish-row').querySelector('.weight-saved');
         document.querySelectorAll('[data-last-weight="'+key+'"]').forEach(function(el){el.textContent=latest?latest.kg+' kg':'待记录';});
         document.querySelectorAll('[data-last-date="'+key+'"]').forEach(function(el){el.textContent=latest?latest.date:'待记录';});
@@ -111,7 +118,7 @@
     function notify(){listeners.forEach(function(fn){fn();});}
     function refreshWeights(changed){
       changed.forEach(function(key){
-        var latest=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
+        var latest=entries.filter(function(e){return e.exercise===key;}).reverse().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
         if(latest){write('gym-compatible.load.'+key,String(latest.kg));for(var i=0;i<loads.length;i++)if(loads[i].getAttribute('data-key')===key && document.activeElement!==loads[i])loads[i].value=latest.kg;}
       });
     }
@@ -119,8 +126,7 @@
       window.clearTimeout(timers[key]);
       var entry=pending[key]; if(!entry) return;
       if(locked) return;
-      var last=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
-      if (!last || last.date!==entry.date || last.kg!==entry.kg) {
+      if (!entries.some(e=>e.exercise===key && e.date===entry.date && e.kg===entry.kg)) {
         entries.push(entry);write(historyKey,JSON.stringify(entries));
       }
       delete pending[key];storePending();render();notify();
@@ -147,7 +153,7 @@
     var exportButton=document.getElementById('exportHistory');exportButton.disabled=false;
     exportButton.addEventListener('click',function(){
       flush();var latest={};Object.keys(names).forEach(function(key){var value=read('gym-compatible.load.'+key);if(value!==null)latest[key]=value;});
-      download(JSON.stringify({app:'asakusa-fitness',version:1,exportedAt:new Date().toISOString(),entries:entries,latest:latest,unreadableHistory:locked?raw:null},null,2),'application/json;charset=utf-8','.json');
+      download(JSON.stringify({app:'asakusa-fitness',version:1,exportedAt:new Date().toISOString(),entries:entries,sets:setRecords(),latest:latest,unreadableHistory:locked?raw:null},null,2),'application/json;charset=utf-8','.json');
     });
     var csvButton=document.getElementById('exportCsv');csvButton.disabled=false;
     csvButton.addEventListener('click',function(){flush();var lines=['日期,时间,器械,重量(kg)'];entries.slice().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);}).forEach(function(e){lines.push([e.date,e.id.indexOf('date-only:')===0?'':e.time,names[e.exercise],e.kg].join(','));});download('\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8','.csv');});
@@ -160,6 +166,8 @@
         try {
           var data=JSON.parse(reader.result);
           if(data.app!=='asakusa-fitness'||data.version!==1||!Array.isArray(data.entries)||data.entries.length>10000||!data.entries.every(valid))throw new Error('Invalid backup');
+          const importedSets=data.sets||[];
+          if(!Array.isArray(importedSets)||!importedSets.every(s=>s&&validSet(s.key,s.value)))throw Error('Invalid sets');
           var latest=data.latest||{};
           Object.keys(latest).forEach(function(key){var value=latest[key];if(!Object.prototype.hasOwnProperty.call(names,key)||typeof value!=='string'||(value!==''&&(!/^\d+(\.\d+)?$/.test(value)||!Number.isFinite(Number(value))||Number(value)>9999)))throw new Error('Invalid weight');});
           flush();var ids=new Set(entries.map(function(e){return e.id;})),added=0;
@@ -167,11 +175,12 @@
           if(locked&&raw)write(historyKey+'.recovery',raw);
           locked=false;write(historyKey,JSON.stringify(entries));
           Object.keys(names).forEach(function(key){
-            var newest=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
+            var newest=entries.filter(function(e){return e.exercise===key;}).reverse().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];
             var value=newest?String(newest.kg):Object.prototype.hasOwnProperty.call(latest,key)?latest[key]:null;
             if(value!==null){write('gym-compatible.load.'+key,value);for(var n=0;n<loads.length;n++)if(loads[n].getAttribute('data-key')===key)loads[n].value=value;}
           });
-          render();notify();message.textContent='已导入 '+added+' 条新记录；重复备份不会重复添加。';
+          for(const s of importedSets)if(read('gym-compatible.setting.'+s.key)===null)write('gym-compatible.setting.'+s.key,s.value);
+          refreshSets();render();notify();message.textContent='已导入 '+added+' 条新记录；重复备份不会重复添加。';
         } catch(error){message.textContent='导入失败：备份格式或记录内容无效，原有记录未被更改。';}
         importer.value='';
       };
@@ -184,15 +193,17 @@
         try{var saved=JSON.parse(read(historyKey)||'[]');if(!Array.isArray(saved)||!saved.every(valid))throw Error('Invalid history');entries=saved;locked=false;}catch(error){locked=true;}
         render();
       },
+      capture(field){queue(field);commit(field.dataset.key);},
+      redraw:render,
       getEntries:function(){return entries.map(function(e){return Object.assign({},e);});},
       subscribe:function(fn){listeners.push(fn);return function(){listeners=listeners.filter(function(old){return old!==fn;});};},
       merge:function(incoming,imported){
         if(locked)throw new Error('本机历史无法读取，请先导出备份并恢复。');
         if(!Array.isArray(incoming)||!incoming.every(valid))throw new Error('云端记录格式无效。');
-        var before={};Object.keys(names).forEach(function(key){var last=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];before[key]=last&&last.id;});
+        var before={};Object.keys(names).forEach(function(key){var last=entries.filter(function(e){return e.exercise===key;}).reverse().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];before[key]=last&&last.id;});
         var ids=new Set(entries.map(function(e){return e.id;}));
         incoming.forEach(function(e){if(!ids.has(e.id)){entries.push({id:e.id,exercise:e.exercise,kg:e.kg,date:e.date,time:e.time,at:e.at});ids.add(e.id);}});
-        var changed=Object.keys(names).filter(function(key){var last=entries.filter(function(e){return e.exercise===key;}).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];return last&&last.id!==before[key];});
+        var changed=Object.keys(names).filter(function(key){var last=entries.filter(function(e){return e.exercise===key;}).reverse().sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at);})[0];return last&&last.id!==before[key];});
         write(historyKey,JSON.stringify(entries));refreshWeights(changed);render();if(imported)notify();
       }
     };
@@ -296,6 +307,10 @@
       var today=localDay(),entry=session(selectedDay),isBusy=state.busy.indexOf(selectedDay)!==-1,future=validDate(selectedDay)&&selectedDay>today;
       dateInput.value=selectedDay;dateInput.disabled=locked;select.value=selectedPlan;select.disabled=locked;
       text(document.getElementById('cycleRecommendation'),'下一次：'+state.next.toUpperCase()+' · '+plans[state.next].name);
+      const current=session(localDay());
+      const todayCards=current?Array.from(document.querySelectorAll('#'+plans[current.plan].anchor+' .done')):[];
+      const inProgress=todayCards.some(box=>!box.checked)&&todayCards.some(box=>box.checked||box.indeterminate);
+      document.dispatchEvent(new CustomEvent('gym-plan',{detail:plans[inProgress?current.plan:state.next].anchor}));
       text(document.getElementById('cycleCompactNext'),'下一次：'+state.next.toUpperCase()+' · '+plans[state.next].name);
       document.querySelectorAll('#cycleTrack button').forEach(function(button){var p=button.dataset.plan;button.disabled=locked;button.className=(p===state.next?'is-next ':'')+(p===selectedPlan?'is-selected':'');button.setAttribute('aria-pressed',String(p===selectedPlan));var last=ordered().filter(function(s){return s.plan===p;}).pop();text(button.querySelector('.cycle-plan-state'),p===state.next?'下一次':last?'最近 '+last.date.slice(5):'尚未记录');});
       var go=document.getElementById('cycleGo');go.href='#'+plans[selectedPlan].anchor;text(go,'查看 '+selectedPlan.toUpperCase()+' 的动作 ↓');
@@ -404,6 +419,7 @@
   function updateDay() {
     day = localDay();
     for (var i = 0; i < done.length; i++) done[i].checked = read(doneKey(done[i])) === 'yes';
+    if(setReady){refreshSets();if(restFrom&&!restFrom.box.checked)stopRest();}
   }
   function ensureDay() { if (day !== localDay()) updateDay(); }
   updateDay();
@@ -439,6 +455,202 @@
       }
     });
   }
+  // Keep set details in the existing per-account, revisioned machine settings.
+  var setReady=false;
+  const panels=[],days=['mon','wed','fri'];
+  const pref=k=>'gym-compatible.ui.'+k;
+  const rest=document.createElement('aside');
+  rest.className='gym-rest';rest.hidden=true;
+  rest.innerHTML='<div><strong role="timer"></strong><span></span></div><button>−15秒</button><button>+15秒</button><button>跳过</button>';
+  document.body.append(rest);
+  let until=0,restTick,restFrom;
+  function stopRest(){clearInterval(restTick);rest.hidden=true;restFrom=null;}
+  function paintRest(){
+    const left=Math.ceil((until-Date.now())/1000);
+    if(left<=0)return stopRest();
+    rest.querySelector('strong').textContent=format(left);
+  }
+  rest.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+    if(i===2)return stopRest();
+    until+=(i?15000:-15000);paintRest();
+  });
+  function beginRest(panel,row){
+    stopRest();
+    const seconds=Number(read(pref('rest'))??90);
+    const nextRow=panel.rows.find(r=>!r.box.checked);
+    if(!nextRow||!seconds)return;
+    restFrom=row;until=Date.now()+seconds*1000;
+    rest.querySelector('span').textContent='休息 · 接下来 '+nextRow.title;
+    rest.hidden=false;paintRest();restTick=setInterval(paintRest,250);
+  }
+  function validSet(key,value){
+    if(typeof key!=='string'||typeof value!=='string'||value.length>80)return false;
+    const m=/^(pulldown|row|chest|triceps|abs|legpress|glute|legcurl|abductor)\.set_(\d{4}-\d\d-\d\d)_(mon|wed|fri)_[123]$/.exec(key);
+    if(!m||isNaN(Date.parse(m[2])))return false;
+    const parts=value.split('|');
+    return parts.length===3&&/^[01]$/.test(parts[0])&&(!parts[1]||(/^\d+(\.\d+)?$/.test(parts[1])&&Number(parts[1])<=9999))&&/^([1-9]\d{0,2})?$/.test(parts[2]);
+  }
+  function setRecords(){
+    return accountStore.stateEntries().filter(s=>s.kind==='setting'&&!s.deleted&&validSet(s.key,s.value)).map(({key,value})=>({key,value}));
+  }
+  function drawProgress(machine,entries){
+    let card=document.getElementById('gymTrend');
+    if(!card){
+      card=document.createElement('div');card.id='gymTrend';
+      document.getElementById('historyStatus').before(card);
+    }
+    card.replaceChildren();card.hidden=!machine;if(!machine)return;
+    const logs=new Map();
+    for(const {key,value} of setRecords().sort((a,b)=>a.key.localeCompare(b.key))){
+      if(!key.startsWith(machine+'.')||!value.startsWith('1|'))continue;
+      const [,date,plan,n]=key.split('_'),[,kg,reps]=value.split('|');
+      const label=days.indexOf(plan),id=date+' · '+'ABC'[label];
+      if(!logs.has(id))logs.set(id,[]);
+      logs.get(id).push((machine==='row'?(n==='1'?'正握':'对握'):n+'组')+' '+(kg?kg+' kg':'—')+' × '+(reps||'—'));
+    }
+    const dates=new Set(entries.map(e=>e.date));
+    for(const id of logs.keys())dates.add(id.slice(0,10));
+    const stats=document.createElement('div');stats.className='gym-stats';
+    const peak=entries.reduce((v,e)=>Math.max(v,e.kg),0);
+    for(const [name,value] of [['最近 kg',entries[0]?.kg??'—'],['最高 kg',entries.length?peak:'—'],['记录天数',dates.size]]){
+      const cell=document.createElement('div'),num=document.createElement('strong');
+      num.textContent=value;cell.append(name,num);stats.append(cell);
+    }
+    card.append(stats);
+    const end=Date.parse(localDay()),start=new Date(end);
+    const dayNo=start.getUTCDate();start.setUTCMonth(start.getUTCMonth()-3);
+    if(start.getUTCDate()!==dayNo)start.setUTCDate(0);
+    const points=new Map();
+    for(const e of entries)if(Date.parse(e.date)>=start&&Date.parse(e.date)<=end)points.set(e.date,Math.max(points.get(e.date)||0,e.kg));
+    const series=Array.from(points).sort(([a],[b])=>a.localeCompare(b));
+    const caption=document.createElement('p');caption.textContent=series.length?'近三个月 · 每日最高重量 (kg)':'近三个月暂无重量记录';card.append(caption);
+    if(series.length){
+      const values=series.map(p=>p[1]),lo=Math.max(0,Math.min(...values)-1),hi=Math.max(...values)+1;
+      const coords=series.map(([d,k])=>[38+246*(Date.parse(d)-start)/(end-start),94-82*(k-lo)/(hi-lo)]);
+      const elem=(tag,attrs,text='')=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)el.setAttribute(k,attrs[k]);el.textContent=text;return el;};
+      const svg=elem('svg',{viewBox:'0 0 300 120',role:'img','aria-label':series.map(([d,k])=>d+' '+k+'kg').join('，')});
+      for(const y of [12,53,94])svg.append(elem('path',{d:'M38 '+y+' H284',stroke:'#d6e5db'}),elem('text',{x:0,y:y+4},+((94-y)*(hi-lo)/82+lo).toFixed(2)));
+      svg.append(elem('polyline',{points:coords.join(' '),stroke:'#316c55','stroke-width':2.5,fill:'none'}));
+      coords.forEach(([cx,cy])=>svg.append(elem('circle',{cx,cy,r:3.5,fill:'#316c55'})));
+      svg.append(elem('text',{x:34,y:115},start.toISOString().slice(5,10)),elem('text',{x:255,y:115},localDay().slice(5)));
+      card.append(svg);
+    }
+    if(logs.size){
+      const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='逐组明细 · '+logs.size+' 次训练';detail.append(summary);
+      for(const [date,list] of Array.from(logs).reverse()){
+        const line=document.createElement('p'),title=document.createElement('b');title.textContent=date;
+        line.append(title,document.createElement('br'),list.join('　'));detail.append(line);
+      }
+      card.append(detail);
+    }
+  }
+  function setKey(panel,r){return 'gym-compatible.setting.'+panel.key+'.set_'+day+'_'+panel.plan+'_'+r.n;}
+  function saveSet(panel,r){
+    const key=setKey(panel,r),value=[+r.box.checked,r.kg.value,r.rep.value].join('|');
+    if(validSet(key.slice('gym-compatible.setting.'.length),value))write(key,value);
+  }
+  function progress(){
+    for(const id of days){
+      const list=panels.filter(p=>p.plan===id),total=list.reduce((s,p)=>s+p.rows.length,0);
+      const count=list.reduce((s,p)=>s+p.rows.filter(r=>r.box.checked).length,0);
+      const bar=document.querySelector('#'+id+' .gym-progress');
+      bar.querySelector('span').textContent='今天已完成 '+list.filter(p=>p.all.checked).length+' / '+list.length+' 项 · '+count+' / '+total+' 组';
+      bar.querySelector('progress').max=total;bar.querySelector('progress').value=count;
+    }
+    for(const p of panels){
+      const n=p.rows.filter(r=>r.box.checked).length;
+      p.summary.textContent='逐组记录　'+n+' / '+p.rows.length;
+      p.all.indeterminate=n>0&&n<p.rows.length;
+    }
+  }
+  function refreshSets(){
+    if(!setReady)return;
+    const previous={};
+    for(const {key,value} of setRecords()){
+      const [prefix,date,,index]=key.split('_'),[checked,weight]=value.split('|');
+      if(prefix!=='row.set'||date>=day||checked!=='1'||!weight)continue;
+      if(!previous[index]||date>previous[index].date)previous[index]={date,weight};
+    }
+    for(const p of panels){
+      for(const r of p.rows){
+        const raw=read(setKey(p,r)),[checked,kg,reps]=(raw||'').split('|');
+        const grip=p.key==='row'&&previous[r.n];
+        const fallback=grip&&grip.date===p.load.closest('.machine').querySelector('[data-last-date]').textContent?grip.weight:p.load.value;
+        r.edited=(raw?kg:fallback)!==p.load.value;
+        r.box.checked=raw?checked==='1':p.all.checked;
+        if(document.activeElement!==r.kg)r.kg.value=raw?kg:fallback;
+        if(document.activeElement!==r.rep)r.rep.value=reps||'';
+      }
+      p.all.checked=p.rows.every(r=>r.box.checked);
+    }
+    progress();
+  }
+  function setupSets(){
+    const shortcuts=document.querySelector('.page-shortcuts');
+    function avoidControls(){
+      if(!shortcuts||document.body.classList.contains('timer-focus-active'))return;
+      const rect=shortcuts.getBoundingClientRect();
+      shortcuts.style.visibility=Array.from(document.querySelectorAll('.gym-grid input,.finish-row input,.gym-progress select')).some(input=>{
+        const b=input.getBoundingClientRect();
+        return b.width&&b.bottom>=rect.top-6&&b.top<=rect.bottom+6&&b.right>=rect.left-6;
+      })?'hidden':'';
+    }
+    window.addEventListener('scroll',avoidControls,{passive:true});
+    window.addEventListener('resize',avoidControls);
+    document.addEventListener('toggle',avoidControls,true);
+    document.addEventListener('click',()=>requestAnimationFrame(avoidControls));
+    requestAnimationFrame(avoidControls);
+    for(const id of days){
+      const bar=document.createElement('div');bar.className='gym-progress';
+      bar.innerHTML='<span></span><label>组间休息 <select><option value="0">关闭</option>'+[30,45,60,75,90,105,120,150,180].map(n=>'<option value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><progress aria-label="今日组数"></progress>';
+      document.querySelector('#'+id+' .day-heading').append(bar);
+      const select=bar.querySelector('select');select.value=read(pref('rest'))??'90';
+      select.onchange=()=>{write(pref('rest'),select.value);document.querySelectorAll('.gym-progress select').forEach(s=>s.value=select.value);stopRest();};
+    }
+    for(const load of loads){
+      const line=load.closest('.finish-row'),machine=line.closest('.machine'),all=line.querySelector('.done');
+      const [count,target]=machine.querySelector('.reps').textContent.split('组 × ');
+      const detail=document.createElement('details');detail.className='gym-sets';detail.open=load.dataset.key==='row';
+      detail.innerHTML='<summary></summary><div class="gym-grid"><span>完成</span><span>组别</span><span>重量 kg</span><span>次数</span></div>';
+      line.after(detail);
+      const panel={load,all,key:load.dataset.key,plan:machine.closest('.workout-day').id,rows:[],summary:detail.firstChild};
+      panels.push(panel);
+      const propagate=()=>panel.rows.forEach(r=>{if(!r.box.checked&&!r.edited&&document.activeElement!==r.kg)r.kg.value=load.value;});
+      load.addEventListener('input',()=>{for(const p of panels.filter(p=>p.key===panel.key))for(const r of p.rows)if(!r.box.checked){r.edited=false;r.kg.value=load.value;}});
+      all.addEventListener('change',()=>{
+        propagate();stopRest();
+        if(all.checked&&load.value&&panel.rows.some(r=>r.kg.value===load.value))historyApi.capture(load);
+        for(const r of panel.rows){r.box.checked=all.checked;saveSet(panel,r);if(all.checked&&r.kg.value&&r.kg.value!==load.value)historyApi.capture(r.kg);}
+        progress();historyApi.redraw();
+      });
+      for(let n=1;n<=Number(count);n++){
+        const title=panel.key==='row'?(n===1?'上方正握':'下方对握'):'第 '+n+' 组';
+        const line=document.createElement('div');line.className='gym-grid';
+        line.innerHTML='<input type="checkbox"><span></span><input type="number" min="0" max="9999" step="any" inputmode="decimal"><input type="number" min="1" max="999" inputmode="numeric">';
+        line.querySelector('span').textContent=title;
+        const [box,kg,rep]=line.querySelectorAll('input'),r={box,kg,rep,n,title};panel.rows.push(r);
+        [box,kg,rep].forEach((el,i)=>el.setAttribute('aria-label',title+['完成','重量 kg','次数'][i]));
+        kg.dataset.key=panel.key;kg.placeholder='待记录';rep.placeholder=target.replace('次','');
+        function update(){
+          if(!kg.reportValidity()||!rep.reportValidity()){refreshSets();return;}
+          saveSet(panel,r);
+          all.checked=panel.rows.every(row=>row.box.checked);
+          write(doneKey(all),all.checked?'yes':'no');
+          if(box.checked&&kg.value){
+            historyApi.capture(kg);
+            write('gym-compatible.load.'+panel.key,kg.value);
+            loads.forEach(l=>{if(l.dataset.key===panel.key)l.value=kg.value;});
+          }
+          progress();historyApi.redraw();
+        }
+        box.onchange=()=>{update();if(box.checked)beginRest(panel,r);else if(restFrom===r)stopRest();};
+        kg.onchange=()=>{r.edited=true;update();};rep.onchange=update;
+        detail.append(line);
+      }
+    }
+    setReady=true;refreshSets();
+  }
+
   var historyApi=initWeightHistory(read, write, loads, localDay);
   storageMessage();
 
@@ -449,8 +661,9 @@
     historyApi.refreshFromStore();
     updateDay();scheduleApi.refresh();refreshSettings();
     loads.forEach(function(input){if(document.activeElement!==input){var value=read('gym-compatible.load.'+input.dataset.key);input.value=value===null?'':value;}});
-    storageMessage();
+    refreshSets();storageMessage();
   }
+  setupSets();
   account.attach({history:historyApi,refresh:refreshAccountViews});
   var storageRefreshTimer=null;
   window.addEventListener('storage',function(event){
@@ -486,6 +699,68 @@
   var timerFocusShortcut = document.getElementById('timerFocusShortcut');
   var timerFocusClose = document.getElementById('timerFocusClose');
   var focusSnapshot = null;
+  const clockKey='gym.climb.v1.'+accountStore.scope;
+  let sentinel=null,requesting=false,lastPhase=null,lastSnapshot='',audio=null;
+  const sound=document.createElement('button');
+  sound.type='button';sound.className='gym-tone';
+  timerBox.querySelector('.timer-focus-toolbar span').remove();timerFocusClose.after(sound);
+  const inlineSound=sound.cloneNode();
+  timerFocusButton.after(inlineSound);
+  let audible=read(pref('tone'))==='yes';
+  function showSound(){
+    for(const el of [sound,inlineSound]){
+      el.textContent=audible?'提示音 · 开':'提示音 · 关';el.setAttribute('aria-pressed',String(audible));
+    }
+  }
+  function tone(){
+    if(!audible||!audio||audio.state!=='running')return;
+    const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime;
+    gain.gain.setValueAtTime(.12,t);gain.gain.exponentialRampToValueAtTime(.001,t+.36);
+    osc.frequency.value=740;osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(t+.36);
+  }
+  function unlock(){
+    if(!audible)return;
+    try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});}catch{}
+  }
+  for(const el of [sound,inlineSound])el.onclick=()=>{
+    audible=!audible;write(pref('tone'),audible?'yes':'no');showSound();unlock();if(audio)audio.resume().then(tone).catch(()=>{});
+  };
+  showSound();play.addEventListener('click',unlock);timerBox.addEventListener('pointerdown',unlock,{passive:true});
+  async function awake(){
+    if(!running||document.hidden){
+      if(sentinel){sentinel.release().catch(()=>{});sentinel=null;}
+      return;
+    }
+    if(requesting||sentinel||!navigator.wakeLock)return;
+    requesting=true;
+    try{
+      const lock=await navigator.wakeLock.request('screen');
+      if(!running||document.hidden)await lock.release();
+      else{sentinel=lock;lock.addEventListener('release',()=>{if(sentinel===lock)sentinel=null;});}
+    }catch{}finally{requesting=false;}
+  }
+  function syncClock(current,complete){
+    const phase=complete?'end':current.start;
+    if(lastPhase!==null&&lastPhase!==phase&&elapsed>0)tone();
+    lastPhase=phase;
+    const state=complete||(!running&&!elapsed)?'':JSON.stringify({deadline:running?deadline:0,paused:running?0:elapsed});
+    if(state===lastSnapshot)return;
+    lastSnapshot=state;awake();
+    try{if(state)sessionStorage.setItem(clockKey,state);else sessionStorage.removeItem(clockKey);}catch{}
+  }
+  document.addEventListener('visibilitychange',awake);
+  window.addEventListener('pageshow',awake);
+  function restoreClock(){
+    try{
+      const old=JSON.parse(sessionStorage.getItem(clockKey));
+      if(!old)return;
+      sessionStorage.removeItem(clockKey);
+      if(old.deadline>Date.now()&&old.deadline<=Date.now()+total){
+        running=true;deadline=old.deadline;sample();interval=setInterval(tick,250);
+      }else if(old.paused>0&&old.paused<total)elapsed=Number(old.paused);
+    }catch{}
+  }
+
   function focusElement(element) {
     if (!element || !element.focus) return;
     try { element.focus({ preventScroll: true }); } catch (error) { element.focus(); }
@@ -516,7 +791,7 @@
         sibling.setAttribute('inert', '');
       });
     }
-    tick();focusElement(timerFocusClose);
+    stopRest();tick();focusElement(timerFocusClose);
   }
   function leaveTimerFocus() {
     if (!focusSnapshot) return;
@@ -533,6 +808,7 @@
     focusElement(saved.active && saved.active !== document.body && saved.active.isConnected ? saved.active : timerFocusButton);
     window.scrollTo(saved.x, saved.y);
     document.documentElement.style.scrollBehavior = smooth;
+    requestAnimationFrame(()=>{if(!focusSnapshot)window.scrollTo(saved.x,saved.y);});
     tick();
   }
   if (timerFocusButton && timerFocusClose) {
@@ -580,6 +856,7 @@
     var complete = elapsed >= total;
     if (complete) { running = false; clearTicker(); }
     var current = stage(), item = segments[current.index];
+    syncClock(current,complete);
     var label = complete ? '30分钟爬坡已完成' : (current.gap ? '调整参数 · 即将进入第' : '第') + (current.index + 1) + '/5段 · ' + item.name;
     if (timerLabel.textContent !== label) timerLabel.textContent = label;
     timerBox.classList.toggle('is-adjusting', !complete && current.gap);
@@ -608,6 +885,7 @@
     render();
   });
   reset.addEventListener('click', function () { clearTicker(); running = false; elapsed = 0; render(); });
+  restoreClock();
   // TIMER_ADJUSTMENT_V2_END
   document.addEventListener('visibilitychange', function () { ensureDay(); tick(); });
   window.addEventListener('pageshow', function () { ensureDay(); tick(); });

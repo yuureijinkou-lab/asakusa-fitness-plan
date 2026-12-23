@@ -83,7 +83,7 @@ async function main(){
     await page.locator('#timerFocusClose').tap();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('timer-focus-active')),false);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'timerFocus');
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),theme);
-    assert.ok(await page.evaluate(before=>Math.abs(scrollY-before.y)<=1&&Math.abs(scrollX-before.x)<=1,scroll));
+    await page.evaluate(()=>new Promise(requestAnimationFrame));assert.ok(await page.evaluate(before=>Math.abs(scrollY-before.y)<=1&&Math.abs(scrollX-before.x)<=1,scroll));
     await page.clock.fastForward(1000);assert.equal(await txt(page,'#clock'),'05:53');
   });
   await test('focus mode preserves a paused adjustment interval and resumes its remaining seven seconds',async page=>{
@@ -122,10 +122,11 @@ async function main(){
     assert.equal(await page.locator('.timer-box').getAttribute('aria-modal'),'true');
     await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'reset');
     await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'timerFocusClose');
+    await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.matches('.gym-tone')),true);
     await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'play');
     await page.keyboard.press('Enter');await page.clock.fastForward(1840000);assert.equal(await page.locator('#play').isDisabled(),true);assert.equal(await page.locator('#next').isDisabled(),true);
-    await page.locator('#timerFocusClose').focus();await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'reset');
-    await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'timerFocusClose');
+    await page.locator('#timerFocusClose').focus();await page.keyboard.press('Tab');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'reset');
+    await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.matches('.gym-tone')),true);await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'timerFocusClose');
     await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'timerFocus');assert.equal(await txt(page,'#clock'),'00:00');
     assert.notEqual(await page.locator('.timer-box').getAttribute('aria-modal'),'true');
   });
