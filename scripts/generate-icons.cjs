@@ -17,7 +17,7 @@ async function generate() {
   ];
   const images = new Map();
   for (const [name, size] of variants) {
-    const png = await sharp(source).resize(size, size).flatten({ background: '#203c32' }).removeAlpha().png().toBuffer();
+    const png = await sharp(source).resize(size, size).flatten({ background: '#4B9C80' }).removeAlpha().png().toBuffer();
     await fs.writeFile(path.join(directory, name), png);
     images.set(size, png);
   }
