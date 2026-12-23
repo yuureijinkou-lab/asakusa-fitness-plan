@@ -590,11 +590,20 @@
     function avoidControls(){
       if(!shortcuts||document.body.classList.contains('timer-focus-active'))return;
       const rect=shortcuts.getBoundingClientRect();
-      shortcuts.style.visibility=Array.from(document.querySelectorAll('.gym-grid input,.finish-row input,.gym-progress select')).some(input=>{
-        const b=input.getBoundingClientRect();
-        return b.width&&b.bottom>=rect.top-6&&b.top<=rect.bottom+6&&b.right>=rect.left-6;
-      })?'hidden':'';
+      if(!rect.width)return;
+      const bottom=rect.bottom+Number(shortcuts.dataset.lift||0);
+      let lift=0;
+      const inputs=Array.from(document.querySelectorAll('.gym-grid input,.finish-row input,.gym-progress select'))
+        .map(input=>input.getBoundingClientRect()).filter(b=>b.width&&b.right>=rect.left-6)
+        .sort((a,b)=>b.top-a.top);
+      for(const b of inputs){
+        if(b.bottom>=bottom-lift-rect.height-6&&b.top<=bottom-lift+6)lift=Math.ceil(bottom-b.top+8);
+      }
+      if(bottom-lift-rect.height<70)lift=0;
+      shortcuts.dataset.lift=lift;
+      shortcuts.style.transform='translateY(-'+lift+'px)';
     }
+    if(window.ResizeObserver)new ResizeObserver(avoidControls).observe(document.body);
     window.addEventListener('scroll',avoidControls,{passive:true});
     window.addEventListener('resize',avoidControls);
     document.addEventListener('toggle',avoidControls,true);
