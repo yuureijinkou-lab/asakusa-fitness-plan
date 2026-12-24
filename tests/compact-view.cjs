@@ -20,7 +20,8 @@ let server,browser;
  await browse('wed');await p.goBack();assert.equal(await p.locator('#mon').isVisible(),true,'Back restores initial training');await p.goForward();assert.equal(await p.locator('#wed').isVisible(),true);
  await browse('mon');await p.goto(origin+'/#cardio');await browse('fri');await p.goBack();assert.equal(await p.locator('#mon').isVisible(),true,'Back to shared section restores its training context');
  for(let id of ['wed','fri','mon','fri']){await browse(id);assert.equal(await p.locator('.workout-day:visible').count(),1);assert.equal(await p.locator('#'+id).isVisible(),true);}
- for(const id of ['posture','diet','history']){
+ assert.deepEqual(await p.locator('.extras-links a').allTextContents(),['体态维护','我的重量记录','饮食建议','我的训练空间']);
+ for(const id of ['posture','history','diet','sync']){
   assert.equal(await p.locator('#'+id).isVisible(),false);
   await p.locator('.extras-menu > summary').tap();
   await p.locator('.extras-menu a[href="#'+id+'"]').tap();
@@ -37,7 +38,7 @@ let server,browser;
  assert.equal(await p.locator('.video-publisher,.video-note,.profile-help').count(),0);
  await p.locator('#wed-glute input.load').fill('13.75');await p.locator('#wed-glute input.load').blur();await browse('fri');assert.equal(await p.locator('#fri-glute input.load').inputValue(),'13.75');
  await p.goto(origin+'/#sync');assert.equal(await p.locator('#sync').evaluate(e=>e.open),true);
- assert.equal(await p.locator('#cycle').evaluate(e=>e.previousElementSibling.id==='sync'&&e.nextElementSibling.matches('.quicknav')),true);
+ assert.equal(await p.locator('#cycle').evaluate(e=>e.previousElementSibling.id!=='sync'&&e.nextElementSibling.matches('.quicknav')),true);
  const rotationKey='gym-account.v2|guest|gym-compatible.rotation.v1';
  assert.equal(await p.evaluate(key=>localStorage.getItem(key),rotationKey),null,'Only view never writes a calendar entry');
  await p.locator('.quicknav > a[href="#mon"]').tap();

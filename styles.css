@@ -167,7 +167,7 @@ body.timer-focus-active{position:fixed;width:100%;height:100%;overflow:hidden;ov
 .extras-menu > summary::-webkit-details-marker{display:none}
 .extras-links{position:absolute;right:0;top:calc(100% + 6px);padding:6px;width:156px;background:white;border:1px solid var(--border);border-radius:15px;box-shadow:0 6px 18px #25503720}
 .extras-links a{box-shadow:none;border:0;font-size:14px}
-#warmup,#posture,#diet,#history{scroll-margin-top:96px}
+#warmup,#posture,#diet,#history,#sync{scroll-margin-top:96px}
 .warmup .small{margin-bottom:0}
 #weightStatus:empty{display:none}
 .extras-menu > summary{width:100%}

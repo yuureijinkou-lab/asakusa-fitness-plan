@@ -20,7 +20,7 @@
   document.addEventListener('gym-plan',e=>{
     if(follow&&!location.hash){show(e.detail);rememberEntry();}
   });
-  var extras = ['posture', 'diet', 'history'];
+  var extras = ['posture', 'history', 'diet', 'sync'];
   var menu = document.querySelector('.extras-menu');
   function reveal(hash){
     var id=fromHash(hash);if(id)show(id);
