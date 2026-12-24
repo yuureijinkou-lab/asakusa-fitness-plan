@@ -586,29 +586,6 @@
     progress();
   }
   function setupSets(){
-    const shortcuts=document.querySelector('.page-shortcuts');
-    function avoidControls(){
-      if(!shortcuts||document.body.classList.contains('timer-focus-active'))return;
-      const rect=shortcuts.getBoundingClientRect();
-      if(!rect.width)return;
-      const bottom=rect.bottom+Number(shortcuts.dataset.lift||0);
-      let lift=0;
-      const inputs=Array.from(document.querySelectorAll('.gym-grid input,.finish-row input,.gym-progress select'))
-        .map(input=>input.getBoundingClientRect()).filter(b=>b.width&&b.right>=rect.left-6)
-        .sort((a,b)=>b.top-a.top);
-      for(const b of inputs){
-        if(b.bottom>=bottom-lift-rect.height-6&&b.top<=bottom-lift+6)lift=Math.ceil(bottom-b.top+8);
-      }
-      if(bottom-lift-rect.height<70)lift=0;
-      shortcuts.dataset.lift=lift;
-      shortcuts.style.transform='translateY(-'+lift+'px)';
-    }
-    if(window.ResizeObserver)new ResizeObserver(avoidControls).observe(document.body);
-    window.addEventListener('scroll',avoidControls,{passive:true});
-    window.addEventListener('resize',avoidControls);
-    document.addEventListener('toggle',avoidControls,true);
-    document.addEventListener('click',()=>requestAnimationFrame(avoidControls));
-    requestAnimationFrame(avoidControls);
     for(const id of days){
       const bar=document.createElement('div');bar.className='gym-progress';
       bar.innerHTML='<span></span><label>组间休息 <select><option value="0">关闭</option>'+[30,45,60,75,90,105,120,150,180].map(n=>'<option value="'+n+'">'+n+' 秒</option>').join('')+'</select></label><progress aria-label="今日组数"></progress>';

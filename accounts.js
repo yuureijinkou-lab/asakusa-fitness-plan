@@ -52,7 +52,9 @@
     }
     text('accountMode',user?'已登录 · 独立账号':'游客模式 · 仅保存在这台设备');
     function identityText(){
-      text('spaceAccountStatus',user?'已登录':'登录 · 同步 · 备份');
+      text('spaceAccountStatus',user?'已登录':'游客');
+      const badge=document.getElementById('spaceAccountStatus');
+      if(badge)badge.classList.toggle('signed-in',!!user);
       text('accountName',user?(user.email||'我的账号'):'无需注册，直接开始训练');
       text('syncAccount',user?'当前账号：'+(user.email||'已登录'):'游客记录不会自动上传；登录后可自行选择导入。');
       text('emailChangeCurrent',user?user.email||'当前账号':'');

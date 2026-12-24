@@ -197,7 +197,7 @@ async function scenario(name, fn) { if(process.argv[3]&&!name.includes(process.a
     await d.page.locator('#mon-row input.load').fill('17.5'); await inputSetting(d.page, 'row.fore_aft', '10');
     await completed(d.page, '2020-01-06', 'a'); await d.page.locator('#mon-row .done').check();
     await login(d.page, A);
-    const badge = d.page.locator('#sync > summary #spaceAccountStatus');
+    const badge = d.page.locator('#pageTop #spaceAccountStatus');
     if (await d.page.locator('#sync').getAttribute('open') !== null) await d.page.locator('#sync > summary').click();
     assert.equal(await badge.innerText(), '已登录');
     for (const input of await d.page.locator('input.load').all()) assert.equal(await input.inputValue(), '');
@@ -215,7 +215,7 @@ async function scenario(name, fn) { if(process.argv[3]&&!name.includes(process.a
     assert.equal(await d.page.locator('[data-setting="row.fore_aft"]').first().inputValue(), '8');
     await logout(d.page);
     assert.equal(await d.page.locator('#mon-row input.load').inputValue(), '17.5');
-    assert.equal(await badge.innerText(), '登录 · 同步 · 备份');
+    assert.equal(await badge.innerText(), '游客');
     assert.equal(await d.page.locator('[data-setting="row.fore_aft"]').first().inputValue(), '10');
     assert.match(await d.page.locator('#cycleLog').textContent(), /2020-01-06.*A/);
     await d.close();
