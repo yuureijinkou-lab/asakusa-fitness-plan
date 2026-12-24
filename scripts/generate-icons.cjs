@@ -22,6 +22,9 @@ async function generate() {
     images.set(size, png);
   }
 
+  await fs.writeFile(path.join(directory, '../../apple-touch-icon.png'), images.get(180));
+  for (const size of [192, 512]) await fs.writeFile(path.join(directory, 'dumbbell-' + size + '.png'), images.get(size));
+
   // ICO permits PNG frames; embed all three small sizes for legacy browsers.
   const sizes = [16, 32, 48];
   const header = Buffer.alloc(6 + sizes.length * 16);

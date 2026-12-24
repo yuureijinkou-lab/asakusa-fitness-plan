@@ -6,20 +6,22 @@
   "start_url": "./#cardio",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#203c32",
-  "theme_color": "#203c32",
+  "background_color": "#4B9C80",
+  "theme_color": "#4B9C80",
   "icons": [
+    {"src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any"},
     {
-      "src": "assets/icons/icon-192.png?v=2",
+      "src": "assets/icons/dumbbell-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "assets/icons/icon-512.png?v=2",
+      "src": "assets/icons/dumbbell-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
-    }
+      "purpose": "any"
+    },
+    {"src": "assets/icons/dumbbell-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }
